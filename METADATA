@@ -11,13 +11,13 @@ third_party {
   }
   last_upgrade_date {
     year: 2026
-    month: 9
-    day: 17
+    month: 12
+    day: 23
   }
   homepage: "https://github.com/google/googletest"
   identifier {
     type: "Git"
     value: "https://github.com/google/googletest.git"
-    version: "4267679b6887f349f17b01ccd70c9e3483689b25"
+    version: "784e0bed096412f1ce2e623283478ad0019411a8"
   }
 }
