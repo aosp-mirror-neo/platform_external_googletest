@@ -68,6 +68,7 @@ TEST(CommandLineFlagsTest, CanBeAccessedInCodeOnceGTestHIsIncluded) {
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <unordered_set>
 #include <utility>
@@ -215,7 +216,7 @@ class UnitTestRecordPropertyTestHelper : public Test {
   UnitTestRecordPropertyTestHelper() = default;
 
   // Forwards to UnitTest::RecordProperty() to bypass access controls.
-  void UnitTestRecordProperty(const char* key, const std::string& value) {
+  void UnitTestRecordProperty(std::string_view key, std::string_view value) {
     unit_test_.RecordProperty(key, value);
   }
 
@@ -1390,6 +1391,20 @@ TEST(TestPropertyTest, SetValue) {
   EXPECT_STREQ("value_2", property.value());
 }
 
+TEST(TestPropertyTest, StringViewValue) {
+  std::string_view key = std::string_view("key_extra").substr(0, 3);
+  std::string_view value_1 = std::string_view("value_1_extra").substr(0, 7);
+  std::string_view value_2 = std::string_view("value_2_extra").substr(0, 7);
+
+  TestProperty property(key, value_1);
+  EXPECT_STREQ("key", property.key());
+  EXPECT_STREQ("value_1", property.value());
+
+  property.SetValue(value_2);
+  EXPECT_STREQ("key", property.key());
+  EXPECT_STREQ("value_2", property.value());
+}
+
 // Tests the TestResult class
 
 // The test fixture for testing TestResult.
@@ -1599,6 +1614,7 @@ class GTestFlagSaverTest : public Test {
     GTEST_FLAG_SET(also_run_disabled_tests, false);
     GTEST_FLAG_SET(break_on_failure, false);
     GTEST_FLAG_SET(catch_exceptions, false);
+    GTEST_FLAG_SET(death_test_core_dumps, true);
     GTEST_FLAG_SET(death_test_use_fork, false);
     GTEST_FLAG_SET(color, "auto");
     GTEST_FLAG_SET(fail_fast, false);
@@ -1630,6 +1646,7 @@ class GTestFlagSaverTest : public Test {
     EXPECT_FALSE(GTEST_FLAG_GET(break_on_failure));
     EXPECT_FALSE(GTEST_FLAG_GET(catch_exceptions));
     EXPECT_STREQ("auto", GTEST_FLAG_GET(color).c_str());
+    EXPECT_TRUE(GTEST_FLAG_GET(death_test_core_dumps));
     EXPECT_FALSE(GTEST_FLAG_GET(death_test_use_fork));
     EXPECT_FALSE(GTEST_FLAG_GET(fail_fast));
     EXPECT_STREQ("", GTEST_FLAG_GET(filter).c_str());
@@ -1649,6 +1666,7 @@ class GTestFlagSaverTest : public Test {
     GTEST_FLAG_SET(break_on_failure, true);
     GTEST_FLAG_SET(catch_exceptions, true);
     GTEST_FLAG_SET(color, "no");
+    GTEST_FLAG_SET(death_test_core_dumps, false);
     GTEST_FLAG_SET(death_test_use_fork, true);
     GTEST_FLAG_SET(fail_fast, true);
     GTEST_FLAG_SET(filter, "abc");
@@ -2107,6 +2125,16 @@ TEST_F(UnitTestRecordPropertyTest,
       Test::RecordProperty("name", "1"),
       "'classname', 'name', 'status', 'time', 'type_param', 'value_param',"
       " 'file', and 'line' are reserved");
+}
+
+TEST_F(UnitTestRecordPropertyTest, AcceptsStringView) {
+  UnitTestRecordProperty(std::string_view("key_extra", 3),
+                         std::string_view("value_extra", 5));
+
+  ASSERT_EQ(1, unit_test_.ad_hoc_test_result().test_property_count());
+  EXPECT_STREQ("key", unit_test_.ad_hoc_test_result().GetTestProperty(0).key());
+  EXPECT_STREQ("value",
+               unit_test_.ad_hoc_test_result().GetTestProperty(0).value());
 }
 
 class UnitTestRecordPropertyTestEnvironment : public Environment {
@@ -5485,6 +5513,7 @@ struct Flags {
       : also_run_disabled_tests(false),
         break_on_failure(false),
         catch_exceptions(false),
+        death_test_core_dumps(true),
         death_test_use_fork(false),
         fail_fast(false),
         filter(""),
@@ -5523,6 +5552,14 @@ struct Flags {
   static Flags CatchExceptions(bool catch_exceptions) {
     Flags flags;
     flags.catch_exceptions = catch_exceptions;
+    return flags;
+  }
+
+  // Creates a Flags struct where the gtest_death_test_core_dumps flag has the
+  // given value.
+  static Flags DeathTestCoreDumps(bool death_test_core_dumps) {
+    Flags flags;
+    flags.death_test_core_dumps = death_test_core_dumps;
     return flags;
   }
 
@@ -5644,6 +5681,7 @@ struct Flags {
   bool also_run_disabled_tests;
   bool break_on_failure;
   bool catch_exceptions;
+  bool death_test_core_dumps;
   bool death_test_use_fork;
   bool fail_fast;
   const char* filter;
@@ -5668,6 +5706,7 @@ class ParseFlagsTest : public Test {
     GTEST_FLAG_SET(also_run_disabled_tests, false);
     GTEST_FLAG_SET(break_on_failure, false);
     GTEST_FLAG_SET(catch_exceptions, false);
+    GTEST_FLAG_SET(death_test_core_dumps, true);
     GTEST_FLAG_SET(death_test_use_fork, false);
     GTEST_FLAG_SET(fail_fast, false);
     GTEST_FLAG_SET(filter, "");
@@ -5701,6 +5740,8 @@ class ParseFlagsTest : public Test {
               GTEST_FLAG_GET(also_run_disabled_tests));
     EXPECT_EQ(expected.break_on_failure, GTEST_FLAG_GET(break_on_failure));
     EXPECT_EQ(expected.catch_exceptions, GTEST_FLAG_GET(catch_exceptions));
+    EXPECT_EQ(expected.death_test_core_dumps,
+              GTEST_FLAG_GET(death_test_core_dumps));
     EXPECT_EQ(expected.death_test_use_fork,
               GTEST_FLAG_GET(death_test_use_fork));
     EXPECT_EQ(expected.fail_fast, GTEST_FLAG_GET(fail_fast));
@@ -5872,6 +5913,16 @@ TEST_F(ParseFlagsTest, CatchExceptions) {
   const char* argv2[] = {"foo.exe", nullptr};
 
   GTEST_TEST_PARSING_FLAGS_(argv, argv2, Flags::CatchExceptions(true), false);
+}
+
+// Tests parsing --gtest_death_test_core_dumps=0.
+TEST_F(ParseFlagsTest, DeathTestCoreDumpsFalse) {
+  const char* argv[] = {"foo.exe", "--gtest_death_test_core_dumps=0", nullptr};
+
+  const char* argv2[] = {"foo.exe", nullptr};
+
+  GTEST_TEST_PARSING_FLAGS_(argv, argv2, Flags::DeathTestCoreDumps(false),
+                            false);
 }
 
 // Tests parsing --gtest_death_test_use_fork.
